@@ -1,3 +1,9 @@
+interface ResponseFile {
+  name: string
+  contentType: string
+  blob: Blob | null
+}
+
 interface ResponseInfo {
   duration: number
   size: string
@@ -5,6 +11,7 @@ interface ResponseInfo {
   statusCode: number // 200
   body: string
   imageUrl: string | null
+  file?: ResponseFile
 }
 
 interface RequestField {
@@ -33,6 +40,20 @@ type RequestHistory = {
   size: string | null
 }
 
+type HistoryField = { key: string; value: string; description?: string }
+
+type RequestHistorySnapshot = {
+  request: {
+    url: string
+    headers: HistoryField[]
+    body: { text: string } | { fields: HistoryField[] } | null
+    authLabel: string
+  }
+  response: ResponseInfo | null
+  responseHeaders: HistoryField[]
+  error: string
+}
+
 type PostmanHeader = {
   key: string
   value: string
@@ -49,7 +70,7 @@ type PostmanUrl =
       path?: string | string[]
       port?: string
       query?: PostmanHeader[]
-      variable?: PostmanHeader[]
+      variable?: PostmanVariable[]
     }
 
 type PostmanBody = {
@@ -159,5 +180,4 @@ type EnvironmentVariable = {
   type: "text" | "secret"
   value: string
   description: string
-  visible: boolean
 }

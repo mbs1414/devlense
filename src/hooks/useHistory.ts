@@ -2,18 +2,28 @@ import { useCallback } from "react"
 
 import { useIndexedDB } from "@/hooks/useIndexedDB"
 
+export interface HistoryRun {
+  entry: RequestHistory
+  snapshot?: RequestHistorySnapshot
+}
+
 export function useHistory() {
   const { openDatabase } = useIndexedDB<RequestHistory>()
 
   const saveHistoryToIndexedDB = useCallback(
-    async (entry: RequestHistory) => {
+    async (entry: RequestHistory, snapshot: RequestHistorySnapshot) => {
       const db = await openDatabase()
 
       return new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction("history", "readwrite")
+        const transaction = db.transaction(
+          ["history", "historySnapshots"],
+          "readwrite",
+        )
         const store = transaction.objectStore("history")
+        const snapshots = transaction.objectStore("historySnapshots")
 
         store.add(entry)
+        snapshots.add(snapshot, entry.id)
 
         // Keep the latest 100 requests.
         const request = store.index("createdAt").openCursor(null, "prev")
@@ -24,7 +34,10 @@ export function useHistory() {
           if (!cursor) return
 
           count += 1
-          if (count > 100) cursor.delete()
+          if (count > 100) {
+            cursor.delete()
+            snapshots.delete(cursor.primaryKey)
+          }
           cursor.continue()
         }
 
@@ -62,5 +75,32 @@ export function useHistory() {
     })
   }, [openDatabase])
 
-  return { saveHistoryToIndexedDB, loadHistoryFromIndexedDB }
+  const loadHistoryEntry = useCallback(
+    async (id: string) => {
+      const db = await openDatabase()
+
+      return new Promise<HistoryRun | null>((resolve, reject) => {
+        const transaction = db.transaction(["history", "historySnapshots"])
+        const entry = transaction.objectStore("history").get(id)
+        const snapshot = transaction.objectStore("historySnapshots").get(id)
+
+        transaction.oncomplete = () => {
+          db.close()
+          resolve(
+            entry.result
+              ? { entry: entry.result, snapshot: snapshot.result }
+              : null,
+          )
+        }
+
+        transaction.onabort = () => {
+          db.close()
+          reject(transaction.error ?? new Error("Load failed"))
+        }
+      })
+    },
+    [openDatabase],
+  )
+
+  return { saveHistoryToIndexedDB, loadHistoryFromIndexedDB, loadHistoryEntry }
 }

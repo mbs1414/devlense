@@ -32,7 +32,12 @@ function isResponse(value: unknown): value is ResponseInfo | null {
       ) &&
       (value.imageUrl === null ||
         (typeof value.imageUrl === "string" &&
-          value.imageUrl.startsWith("data:image/"))))
+          value.imageUrl.startsWith("data:image/"))) &&
+      (value.file === undefined ||
+        (isRecord(value.file) &&
+          typeof value.file.name === "string" &&
+          typeof value.file.contentType === "string" &&
+          value.file.blob === null)))
   )
 }
 
@@ -73,9 +78,19 @@ export function updateRequestResult(
   const result = update(readRequestResult(key))
   results.set(key, result)
   try {
+    const responseInfo = result.responseInfo
     sessionStorage.setItem(
       `${storagePrefix}${key}`,
-      JSON.stringify({ ...result, loading: false }),
+      JSON.stringify({
+        ...result,
+        responseInfo: responseInfo?.file
+          ? {
+              ...responseInfo,
+              file: { ...responseInfo.file, blob: null },
+            }
+          : responseInfo,
+        loading: false,
+      }),
     )
   } catch {
     // Large responses remain available while navigating in this tab.

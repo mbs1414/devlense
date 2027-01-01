@@ -7,9 +7,12 @@ interface Selection {
   path: string
 }
 
-function readSelection(storageKey: string): Selection | null {
+function readSelection(
+  storageKey: string,
+  storage: "sessionStorage" | "localStorage",
+): Selection | null {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null")
+    const saved = JSON.parse(window[storage].getItem(storageKey) ?? "null")
     if (
       saved &&
       typeof saved.collectionId === "string" &&
@@ -30,7 +33,11 @@ export function useCollectionRequestSelection(
   page: "request" | "collections",
 ) {
   const storageKey = `devlens-${page}-selected-request`
-  const [selection, setSelection] = useState(() => readSelection(storageKey))
+  const [selection, setSelection] = useState(
+    () =>
+      readSelection(storageKey, "sessionStorage") ??
+      (page === "request" ? readSelection(storageKey, "localStorage") : null),
+  )
   const selectedCollection = collections.find(
     (collection) => collection.databaseId === selection?.collectionId,
   )
@@ -42,11 +49,17 @@ export function useCollectionRequestSelection(
 
   const updateSelection = (next: Selection | null) => {
     setSelection(next)
-    try {
-      if (next) sessionStorage.setItem(storageKey, JSON.stringify(next))
-      else sessionStorage.removeItem(storageKey)
-    } catch {
-      // Keep selection working when browser storage is unavailable.
+    const storageNames =
+      page === "request"
+        ? (["sessionStorage", "localStorage"] as const)
+        : (["sessionStorage"] as const)
+    for (const storage of storageNames) {
+      try {
+        if (next) window[storage].setItem(storageKey, JSON.stringify(next))
+        else window[storage].removeItem(storageKey)
+      } catch {
+        // Keep selection working when browser storage is unavailable.
+      }
     }
   }
 

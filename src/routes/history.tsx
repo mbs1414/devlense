@@ -2,8 +2,10 @@ import PlaceholderState from "@/components/PlaceholderState"
 import MethodBadge from "@/components/MethodBadge"
 import { Card, CardContent } from "@/components/ui/card"
 import { useHistory } from "@/hooks/useHistory"
-import { createFileRoute } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+
+const historyScroll = { list: 0, page: 0 }
 
 export const Route = createFileRoute("/history")({
   component: function HistoryPage() {
@@ -11,6 +13,19 @@ export const Route = createFileRoute("/history")({
     const [isLoadingHistory, setIsLoadingHistory] = useState(true)
     const [hasError, setHasError] = useState(false)
     const { loadHistoryFromIndexedDB } = useHistory()
+    const list = useRef<HTMLDivElement>(null)
+
+    useLayoutEffect(() => {
+      if (!list.current) return
+
+      list.current.scrollTop = historyScroll.list
+      window.scrollTo(0, historyScroll.page)
+      const savePageScroll = () => {
+        historyScroll.page = window.scrollY
+      }
+      window.addEventListener("scroll", savePageScroll, { passive: true })
+      return () => window.removeEventListener("scroll", savePageScroll)
+    }, [history])
 
     useEffect(() => {
       let cancelled = false
@@ -71,10 +86,14 @@ export const Route = createFileRoute("/history")({
         ) : (
           <Card className="bg-surface min-w-0 flex-1 lg:min-h-0">
             <CardContent
+              ref={list}
               className="space-y-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
               role="region"
               aria-label="Request history"
               tabIndex={0}
+              onScroll={(event) => {
+                historyScroll.list = event.currentTarget.scrollTop
+              }}
             >
               {Object.entries(groupedHistory).map(([date, entries]) => (
                 <section key={date}>
@@ -83,9 +102,11 @@ export const Route = createFileRoute("/history")({
                   </h2>
                   <div className="space-y-2">
                     {entries.map((entry) => (
-                      <div
+                      <Link
                         key={entry.id}
-                        className="flex flex-col xl:flex-row xl:items-center gap-4 rounded-md border border-border-subtle bg-surface-subtle p-3"
+                        to="/request"
+                        search={{ historyId: entry.id }}
+                        className="flex flex-col xl:flex-row xl:items-center gap-4 rounded-md border border-border-subtle bg-surface-subtle p-3 hover:border-border-focus focus-visible:outline-2 focus-visible:outline-border-focus"
                       >
                         <div className="w-full min-w-0 flex-1">
                           <div className="flex items-center gap-2 mb-2">
@@ -150,7 +171,7 @@ export const Route = createFileRoute("/history")({
                             </dd>
                           </div>
                         </dl>
-                      </div>
+                      </Link>
                     ))}
                   </div>
                 </section>

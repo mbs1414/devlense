@@ -1,7 +1,7 @@
 import { useCallback } from "react"
 
 const DB_NAME = "postman-collections-db"
-const DB_VERSION = 3
+const DB_VERSION = 4
 const STORE_NAME = "collections"
 
 interface Options {
@@ -45,6 +45,10 @@ export function useIndexedDB<T>({
         if (!db.objectStoreNames.contains("history")) {
           const history = db.createObjectStore("history", { keyPath: "id" })
           history.createIndex("createdAt", "createdAt")
+        }
+
+        if (!db.objectStoreNames.contains("historySnapshots")) {
+          db.createObjectStore("historySnapshots")
         }
       }
 
