@@ -30,7 +30,6 @@ export function getCollectionEnvironment(
           typeof variable.description === "string"
             ? variable.description
             : (variable.description?.content ?? ""),
-        visible: false,
       })),
     ),
   }

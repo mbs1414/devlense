@@ -1,4 +1,6 @@
 import { CreateEnvironmentDialog } from "@/components/CreateEnvironmentDialog"
+import EnvironmentSelect from "@/components/EnvironmentSelect"
+import EnvironmentVariableValue from "@/components/EnvironmentVariableValue"
 import { ManageEnvironmentsDialog } from "@/components/ManageEnvironmentsDialog"
 import PlaceholderState from "@/components/PlaceholderState"
 import { Button } from "@/components/ui/button"
@@ -13,18 +15,22 @@ import {
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Sortable,
+  SortableContent,
+  SortableItem,
+  SortableItemHandle,
+} from "@/components/ui/sortable"
 import { useEnvironments } from "@/hooks/useEnvironments"
 import { createFileRoute } from "@tanstack/react-router"
 import {
-  Eye,
-  EyeOff,
+  Copy,
   FilePlus2,
+  GripVertical,
   Plus,
   Search,
   SearchX,
@@ -47,9 +53,6 @@ export const Route = createFileRoute("/environments")({
     const variables = activeEnvironment?.variables ?? []
     const userEnvironments = environments.filter(
       (environment) => environment.kind !== "collection",
-    )
-    const collectionEnvironments = environments.filter(
-      (environment) => environment.kind === "collection",
     )
 
     const setActiveEnvironmentId = (id: string) => {
@@ -84,7 +87,6 @@ export const Route = createFileRoute("/environments")({
           type: "text",
           value: "",
           description: "",
-          visible: false,
         },
       ])
     }
@@ -117,10 +119,36 @@ export const Route = createFileRoute("/environments")({
       })
     }
 
+    const duplicateVariable = (id: string) => {
+      const copyId = crypto.randomUUID()
+      setVariables((previous) => {
+        const index = previous.findIndex((variable) => variable.id === id)
+        if (index === -1) return previous
+
+        const copy = { ...previous[index], id: copyId, enabled: false }
+        return previous.toSpliced(index + 1, 0, copy)
+      })
+    }
+
     const removeVariable = (id: string) => {
       setVariables((previous) =>
         previous.filter((variable) => variable.id !== id),
       )
+    }
+
+    const reorderVariables = (orderedVariables: EnvironmentVariable[]) => {
+      const orderedIds = orderedVariables.map((variable) => variable.id)
+      const visibleIds = new Set(orderedIds)
+      setVariables((previous) => {
+        const byId = new Map(previous.map((variable) => [variable.id, variable]))
+        const reordered = orderedIds
+          .map((id) => byId.get(id))
+          .filter((variable) => variable !== undefined)
+        let index = 0
+        return previous.map((variable) =>
+          visibleIds.has(variable.id) ? (reordered[index++] ?? variable) : variable,
+        )
+      })
     }
 
     const filteredVariables = variables.filter((variable) =>
@@ -190,44 +218,12 @@ export const Route = createFileRoute("/environments")({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-3 my-4">
-          <Select
+          <EnvironmentSelect
+            environments={environments}
             value={activeEnvironmentId}
-            onValueChange={setActiveEnvironmentId}
+            onChange={setActiveEnvironmentId}
             disabled={environments.length === 0}
-          >
-            <SelectTrigger aria-label="Environment" className="min-w-48">
-              <SelectValue
-                placeholder={
-                  environments.length === 0
-                    ? "No environments"
-                    : "Select environment"
-                }
-              />
-            </SelectTrigger>
-
-            <SelectContent position="popper">
-              {userEnvironments.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel>My environments</SelectLabel>
-                  {userEnvironments.map((environment) => (
-                    <SelectItem key={environment.id} value={environment.id}>
-                      {environment.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              )}
-              {collectionEnvironments.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel>Collection variables</SelectLabel>
-                  {collectionEnvironments.map((environment) => (
-                    <SelectItem key={environment.id} value={environment.id}>
-                      {environment.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              )}
-            </SelectContent>
-          </Select>
+          />
 
           <Button
             variant="softOutline"
@@ -323,43 +319,71 @@ export const Route = createFileRoute("/environments")({
                   }
                 />
               ) : (
-                <>
+                <Sortable
+                  key={activeEnvironmentId}
+                  value={filteredVariables}
+                  getItemValue={(variable) => variable.id}
+                  getItemLabel={(variable) => variable.key || "unnamed variable"}
+                  onValueChange={reorderVariables}
+                  orientation="vertical"
+                >
                   <div className="hidden shrink-0 md:flex gap-2 items-center px-2 pb-2 text-caption text-color-muted">
-                    <div className="w-5 shrink-0" />
+                    <div className="w-15 shrink-0" />
                     <div className="min-w-0 flex-1">Variable</div>
                     <div className="w-30 shrink-0">Type</div>
                     <div className="min-w-0 flex-1">Value</div>
                     <div className="min-w-0 flex-1">Description</div>
                     <div className="w-18 shrink-0" />
                   </div>
-                  <div
+                  <SortableContent
                     className="relative space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2"
                     role="region"
                     aria-label="Environment variables"
                     tabIndex={0}
                   >
                     {filteredVariables.map((variable) => (
-                      <div
+                      <SortableItem
                         key={variable.id}
-                        className="grid grid-cols-2 md:flex md:items-center gap-3 md:gap-2 p-3 md:p-2 bg-surface-subtle border border-border-subtle rounded-md"
+                        value={variable.id}
+                        className="relative grid grid-cols-2 md:flex md:items-center gap-3 md:gap-2 p-3 md:p-2 bg-surface-subtle border border-border-subtle rounded-md data-dragging:z-10 data-dragging:border-ring data-dragging:shadow-md"
                       >
-                        <label className="flex h-11 items-center gap-2 md:h-auto md:w-5 shrink-0">
-                          <Checkbox
-                            className="size-5 md:size-4"
-                            aria-label="Enable variable"
-                            checked={variable.enabled}
-                            onCheckedChange={(checked) =>
-                              updateVariable(
-                                variable.id,
-                                "enabled",
-                                checked === true,
-                              )
-                            }
-                          />
-                          <span className="text-caption text-color-muted md:sr-only">
-                            Enabled
-                          </span>
-                        </label>
+                        <div className="flex h-11 shrink-0 items-center gap-2 md:h-auto md:w-15">
+                          <SortableItemHandle
+                            asChild
+                            disabled={filteredVariables.length < 2}
+                          >
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="touch-none text-color-muted"
+                              aria-label={
+                                variable.key
+                                  ? `Reorder ${variable.key}`
+                                  : "Reorder variable"
+                              }
+                              title="Reorder variable"
+                            >
+                              <GripVertical />
+                            </Button>
+                          </SortableItemHandle>
+                          <label className="flex items-center gap-2 md:w-5">
+                            <Checkbox
+                              className="size-5 md:size-4"
+                              aria-label="Enable variable"
+                              checked={variable.enabled}
+                              onCheckedChange={(checked) =>
+                                updateVariable(
+                                  variable.id,
+                                  "enabled",
+                                  checked === true,
+                                )
+                              }
+                            />
+                            <span className="text-caption text-color-muted md:sr-only">
+                              Enabled
+                            </span>
+                          </label>
+                        </div>
                         <label className="col-span-2 min-w-0 md:flex-1">
                           <span className="mb-1 block text-caption text-color-muted md:hidden">
                             Variable
@@ -400,29 +424,13 @@ export const Route = createFileRoute("/environments")({
                             </SelectContent>
                           </Select>
                         </div>
-                        <label className="col-span-2 min-w-0 md:flex-1">
-                          <span className="mb-1 block text-caption text-color-muted md:hidden">
-                            Value
-                          </span>
-                          <Input
-                            aria-label="Variable value"
-                            className="h-11 md:h-8 font-mono"
-                            type={
-                              variable.type === "secret" && !variable.visible
-                                ? "password"
-                                : "text"
-                            }
-                            placeholder="Value"
-                            value={variable.value}
-                            onChange={(event) =>
-                              updateVariable(
-                                variable.id,
-                                "value",
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </label>
+                        <EnvironmentVariableValue
+                          key={variable.type}
+                          variable={variable}
+                          onChange={(value) =>
+                            updateVariable(variable.id, "value", value)
+                          }
+                        />
                         <label className="col-span-2 min-w-0 md:flex-1">
                           <span className="mb-1 block text-caption text-color-muted md:hidden">
                             Description
@@ -442,39 +450,30 @@ export const Route = createFileRoute("/environments")({
                           />
                         </label>
                         <div className="col-start-2 row-start-1 justify-self-end flex items-center gap-1 md:w-18 shrink-0">
-                          {variable.type === "secret" && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-11 w-11 md:h-8 md:w-8"
-                              aria-label={
-                                variable.visible ? "Hide value" : "Show value"
-                              }
-                              onClick={() =>
-                                updateVariable(
-                                  variable.id,
-                                  "visible",
-                                  !variable.visible,
-                                )
-                              }
-                            >
-                              {variable.visible ? <EyeOff /> : <Eye />}
-                            </Button>
-                          )}
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-11 w-11 md:h-8 md:w-8"
+                            className="h-11 w-11 hover:bg-status-info-fg/12 md:h-8 md:w-8 dark:hover:bg-status-info-fg/18"
+                            aria-label="Duplicate variable"
+                            title="Duplicate variable"
+                            onClick={() => duplicateVariable(variable.id)}
+                          >
+                            <Copy />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-11 w-11 hover:bg-destructive/12 md:h-8 md:w-8 dark:hover:bg-destructive/18"
                             aria-label="Delete variable"
                             onClick={() => removeVariable(variable.id)}
                           >
                             <Trash2 />
                           </Button>
                         </div>
-                      </div>
+                      </SortableItem>
                     ))}
-                  </div>
-                </>
+                  </SortableContent>
+                </Sortable>
               )}
             </div>
           </CardContent>

@@ -9,16 +9,18 @@ export interface RequestAuth {
   apiKeyLocation: "header" | "query-params"
 }
 
+export const emptyRequestAuth: RequestAuth = {
+  token: "",
+  username: "",
+  password: "",
+  apiKeyName: "",
+  apiKeyValue: "",
+  apiKeyLocation: "header",
+}
+
 export function useRequestAuth() {
   const [authType, setAuthType] = useState("no auth")
-  const [auth, setAuth] = useState<RequestAuth>({
-    token: "",
-    username: "",
-    password: "",
-    apiKeyName: "",
-    apiKeyValue: "",
-    apiKeyLocation: "header" as "header" | "query-params",
-  })
+  const [auth, setAuth] = useState(emptyRequestAuth)
 
   const handleAuthChange = <K extends keyof typeof auth>(
     field: K,

@@ -105,13 +105,7 @@ export function useEnvironments({
           store.clear()
 
           environments.forEach((environment) => {
-            store.put({
-              ...environment,
-              variables: environment.variables.map((variable) => ({
-                ...variable,
-                visible: false,
-              })),
-            })
+            store.put(environment)
           })
 
           transaction.oncomplete = () => {

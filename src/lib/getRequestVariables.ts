@@ -1,18 +1,16 @@
 export function getRequestVariables(
   environments: Environment[],
   collectionId: string,
+  selectedEnvironment?: Environment,
 ): EnvironmentVariable[] {
   const collectionEnvironment = environments.find(
     (environment) =>
       environment.kind === "collection" &&
-      environment.collectionId === collectionId,
+      environment.collectionId === collectionId &&
+      environment.id !== selectedEnvironment?.id,
   )
-  const activeEnvironment = environments.find(
-    (environment) => environment.active,
-  )
-
   return [
     ...(collectionEnvironment?.variables ?? []),
-    ...(activeEnvironment?.variables ?? []),
+    ...(selectedEnvironment?.variables ?? []),
   ]
 }
