@@ -1,7 +1,13 @@
 import { useCallback } from "react"
 import { getReasonPhrase } from "http-status-codes"
+import { toast } from "sonner"
 import type { RequestAuth } from "@/hooks/useRequestAuth"
 import { resolveVariables } from "@/lib/resolveVariables"
+import { readResponseBody } from "@/lib/readResponseBody"
+import {
+  resolveRequestPathParameters,
+  type RequestPathParameter,
+} from "@/lib/requestPathParameters"
 import { useHistory } from "@/hooks/useHistory"
 import { useSettings } from "@/hooks/useSettings"
 import { useRequestResult } from "@/hooks/useRequestResult"
@@ -15,6 +21,7 @@ interface Options {
   encodedBodyFields: RequestField[]
   formDataFields: FormDataField[]
   queryParams: RequestField[]
+  pathParams: RequestPathParameter[]
   headers: RequestField[]
   authType: string
   auth: RequestAuth
@@ -42,6 +49,7 @@ export function useSendRequest({
   encodedBodyFields,
   formDataFields,
   queryParams,
+  pathParams,
   headers,
   authType,
   auth,
@@ -69,19 +77,26 @@ export function useSendRequest({
   const sendRequest = useCallback(async () => {
     setError("")
     if (!variablesReady) {
-      setError("Environments are not ready. Try again after they load.")
+      const message = "Environments are not ready. Try again after they load."
+      setError(message)
+      toast.error("Request failed", { description: message })
       return
     }
     setLoading(true)
     setResponseInfo(null)
 
     const startTime = performance.now()
-    let historyEntry: RequestHistory | null = null
+    let history: {
+      entry: RequestHistory
+      snapshot: RequestHistorySnapshot
+    } | null = null
     const controller = new AbortController()
     let timeoutId: ReturnType<typeof setTimeout> | undefined
     try {
       const resolve = (value: string) => resolveVariables(value, variables)
-      const url = new URL(resolve(request))
+      const url = new URL(
+        resolve(resolveRequestPathParameters(request, pathParams, resolve)),
+      )
       const requestHeaders = new Headers()
       const canSendBody =
         method !== "GET" && method !== "HEAD" && bodyType !== "none"
@@ -202,28 +217,57 @@ export function useSendRequest({
           ? "Request body"
           : "No request body"
       const authorization = requestHeaders.get("Authorization") ?? ""
-      const authLabel = /^Bearer\s+\S+/i.test(authorization)
-        ? "Bearer auth"
-        : /^Basic\s+\S+/i.test(authorization)
-          ? "Basic auth"
-          : authorization
-            ? "Authorization header"
-            : "No auth"
+      const authLabel =
+        authType === "api key"
+          ? "API key"
+          : /^Bearer\s+\S+/i.test(authorization)
+            ? "Bearer auth"
+            : /^Basic\s+\S+/i.test(authorization)
+              ? "Basic auth"
+              : authorization
+                ? "Authorization header"
+                : "No auth"
 
       setRequestSummary(
         `${paramCount} query parameters · ${headerCount} headers · ${bodyLabel} · ${authLabel}`,
       )
-      historyEntry = {
-        id: crypto.randomUUID(),
-        createdAt: Date.now(),
-        name: requestName,
-        collectionName,
-        method,
-        url: request,
-        statusCode: null,
-        statusLabel: "Request failed",
-        duration: 0,
-        size: null,
+      history = {
+        entry: {
+          id: crypto.randomUUID(),
+          createdAt: Date.now(),
+          name: requestName,
+          collectionName,
+          method,
+          url: request,
+          statusCode: null,
+          statusLabel: "Request failed",
+          duration: 0,
+          size: null,
+        },
+        snapshot: {
+          request: {
+            url: url.toString(),
+            headers: Array.from(requestHeaders, ([key, value]) => ({
+              key,
+              value,
+            })),
+            body: !canSendBody
+              ? null
+              : typeof resolvedBody === "string"
+                ? { text: resolvedBody }
+                : {
+                    fields: Array.from(resolvedBody, ([key, value]) =>
+                      typeof value === "string"
+                        ? { key, value }
+                        : { key, value: value.name, description: "File" },
+                    ),
+                  },
+            authLabel,
+          },
+          response: null,
+          responseHeaders: [],
+          error: "",
+        },
       }
       timeoutId = setTimeout(
         () => controller.abort(),
@@ -237,47 +281,51 @@ export function useSendRequest({
         ...(canSendBody ? { body: resolvedBody } : {}),
       })
       const blob = await response.blob()
-      const isImage = blob.type.startsWith("image/")
-      const body = isImage ? "" : await blob.text()
-
-      const imageUrl = isImage
-        ? await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader()
-            reader.onload = () => resolve(String(reader.result))
-            reader.onerror = () =>
-              reject(reader.error ?? new Error("Unable to read response image"))
-            reader.readAsDataURL(blob)
-          })
-        : null
+      const responseBody = await readResponseBody(response, blob, url)
       const responseDetails = {
         duration: Math.round(performance.now() - startTime),
         size: (blob.size / 1024).toFixed(2),
         statusLabel: `${response.status} ${getStatusLabel(response.status)}`,
         statusCode: response.status,
-        body,
-        imageUrl,
+        ...responseBody,
       }
 
       setResponseInfo(responseDetails)
-      historyEntry.statusCode = responseDetails.statusCode
-      historyEntry.statusLabel = responseDetails.statusLabel
-      historyEntry.size = responseDetails.size
-    } catch (error) {
-      if (controller.signal.aborted) {
-        setError(`Request timed out after ${settings.requestTimeout} seconds.`)
-        if (historyEntry) historyEntry.statusLabel = "Timed out"
+      history.entry.statusCode = responseDetails.statusCode
+      history.entry.statusLabel = responseDetails.statusLabel
+      history.entry.size = responseDetails.size
+      history.entry.duration = responseDetails.duration
+      history.snapshot.response = responseDetails
+      history.snapshot.responseHeaders = Array.from(
+        response.headers,
+        ([key, value]) => ({ key, value }),
+      )
+
+      const toastDetails = { description: responseDetails.statusLabel }
+      if (response.ok) {
+        toast.success("Request successful", toastDetails)
       } else {
-        setError(
-          error instanceof Error ? error.message : "Unable to send request",
-        )
+        toast.error("Request failed", toastDetails)
       }
+    } catch (error) {
+      const timedOut = controller.signal.aborted
+      const message = timedOut
+        ? `Request timed out after ${settings.requestTimeout} seconds.`
+        : error instanceof Error
+          ? error.message
+          : "Unable to send request"
+      if (history) {
+        if (timedOut) history.entry.statusLabel = "Timed out"
+        history.entry.duration = Math.round(performance.now() - startTime)
+        history.snapshot.error = message
+      }
+      setError(message)
+      toast.error("Request failed", { description: message })
     } finally {
       clearTimeout(timeoutId)
-      if (historyEntry) {
-        historyEntry.duration = Math.round(performance.now() - startTime)
-
+      if (history) {
         try {
-          await saveHistoryToIndexedDB(historyEntry)
+          await saveHistoryToIndexedDB(history.entry, history.snapshot)
         } catch {
           setError((previous) =>
             previous
@@ -301,6 +349,7 @@ export function useSendRequest({
     encodedBodyFields,
     formDataFields,
     queryParams,
+    pathParams,
     headers,
     authType,
     auth,

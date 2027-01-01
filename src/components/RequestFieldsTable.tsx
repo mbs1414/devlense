@@ -20,11 +20,13 @@ export type RequestField = {
 type RequestFieldsTableProps = {
   fields?: RequestField[]
   body?: RequestField[]
+  wrapValues?: boolean
 }
 
 export function RequestFieldsTable({
   fields = [],
   body,
+  wrapValues = false,
 }: RequestFieldsTableProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
@@ -84,7 +86,10 @@ export function RequestFieldsTable({
             <span className="mb-1 block font-sans text-caption text-color-muted md:hidden">
               Value
             </span>
-            <span className="block whitespace-pre-wrap break-all md:truncate md:whitespace-nowrap">
+            <span className={wrapValues
+              ? "block whitespace-pre-wrap wrap-anywhere"
+              : "block whitespace-pre-wrap break-all md:truncate md:whitespace-nowrap"
+            }>
               {field.value}
             </span>
           </TableCell>

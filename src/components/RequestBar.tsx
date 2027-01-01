@@ -34,7 +34,7 @@ export default function RequestBar({
 }: Props) {
   const selectedMethod = methods.find((item) => item.value === method)
   return (
-    <div className="flex min-w-0 gap-2 my-4 items-center">
+    <div className="flex min-w-0 items-center gap-2">
       <Select value={method} onValueChange={setMethod}>
         <SelectTrigger className="w-28 shrink-0">
           <SelectValue>

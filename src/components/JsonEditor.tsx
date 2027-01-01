@@ -80,13 +80,21 @@ export default function JsonEditor({
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={formatJson}>
-            Format
-          </Button>
+          {onChange && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="hover:bg-primary/12 dark:hover:bg-primary/18"
+              onClick={formatJson}
+            >
+              Format
+            </Button>
+          )}
 
           <Button
             variant="ghost"
             size="icon"
+            className="hover:bg-status-info-fg/12 dark:hover:bg-status-info-fg/18"
             onClick={copyJson}
             aria-label="Copy JSON"
             title="Copy JSON"
@@ -94,15 +102,18 @@ export default function JsonEditor({
             <Copy />
           </Button>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onChange?.("")}
-            aria-label="Clear JSON"
-            title="Clear JSON"
-          >
-            <Trash2 />
-          </Button>
+          {onChange && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="hover:bg-destructive/12 dark:hover:bg-destructive/18"
+              onClick={() => onChange("")}
+              aria-label="Clear JSON"
+              title="Clear JSON"
+            >
+              <Trash2 />
+            </Button>
+          )}
         </div>
       </div>
 

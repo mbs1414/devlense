@@ -1,9 +1,17 @@
+import { RotateCcw } from "lucide-react"
 import JsonEditor from "@/components/JsonEditor"
 import RequestEncodedFields from "@/components/RequestEncodedFields"
 import RequestFormDataFields from "@/components/RequestFormDataFields"
 import type { useFormDataFields } from "@/hooks/useFormDataFields"
 import PlaceholderState from "@/components/PlaceholderState"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Textarea } from "@/components/ui/textarea"
 import { bodyTypes } from "@/constants/request"
@@ -17,6 +25,8 @@ interface Props {
   setRequestBody: (requestBody: string) => void
   encodedBodyFields: ReturnType<typeof useRequestFields>
   formDataFields: ReturnType<typeof useFormDataFields>
+  canReset: boolean
+  onReset: () => void
 }
 
 export default function RequestBodyCard({
@@ -26,12 +36,26 @@ export default function RequestBodyCard({
   setRequestBody,
   encodedBodyFields,
   formDataFields,
+  canReset,
+  onReset,
 }: Props) {
   const { settings } = useSettings()
   return (
     <Card className="bg-surface mt-4 min-w-0">
-      <CardHeader>
+      <CardHeader className="items-center">
         <CardTitle className="text-section-title font-semibold">Body</CardTitle>
+        <CardAction>
+          <Button
+            type="button"
+            variant="ghost"
+            size="lg"
+            disabled={!canReset}
+            onClick={onReset}
+          >
+            <RotateCcw data-icon="inline-start" />
+            Reset to default
+          </Button>
+        </CardAction>
       </CardHeader>
       <CardContent className="min-w-0">
         <ToggleGroup

@@ -7,7 +7,7 @@ import type { useRequestFields } from "@/hooks/useRequestFields"
 
 type Props = Pick<
   ReturnType<typeof useRequestFields>,
-  "fields" | "addField" | "removeField" | "updateField"
+  "fields" | "addField" | "removeField" | "setFields" | "updateField"
 > & {
   title: string
   addButtonLabel: string
@@ -19,6 +19,7 @@ const RequestFieldsCard = ({
   fields,
   addField,
   removeField,
+  setFields,
   updateField,
 }: Props) => {
   const fieldName = title === "Headers" ? "header" : "parameter"
@@ -46,6 +47,7 @@ const RequestFieldsCard = ({
             fields={fields}
             removeField={removeField}
             updateField={updateField}
+            onReorder={setFields}
             fieldName={fieldName}
           />
         )}
